@@ -1,0 +1,268 @@
+This is a self SVD implementation for a vibrating strings to compress and get the effects of the dominant modes
+% INITIALIZING DIMENSIONS 
+
+L = 1 ; % length of string
+Nx = 150 ; % no. of divisions / discretizations
+x = linspace(0,L , Nx) ; 
+T = 5 ; % Time of simulation 
+Nt = 250 ; 
+t = linspace(0,T , Nt) ; 
+
+% MODAL AMPLITUDES AND FREQUENCIES 
+
+a1 = 1 ; 
+a2 = 0.5 ;
+a3 = 0.2 ;
+a4 = 0.1 ;
+
+w1 = 2*pi*1;
+w2 = 2*pi*2;
+w3 = 2*pi*3;
+w4 = 2*pi*4 ; 
+
+% SNAPSHOT MATRIX 
+
+X = zeros(Nx,Nt) ; 
+
+for k=1:Nt
+    mode1 = a1*sin(pi*x)'   * cos(w1*t(k));
+    mode2 = a2*sin(2*pi*x)' * cos(w2*t(k));   % since we want the columns
+    mode3 = a3*sin(3*pi*x)' * cos(w3*t(k));   % ' is transpose in matlab 
+    mode4 = a4*sin(4*pi*x)'*cos(w4*t(k));
+    X(:,k) = mode1 + mode2 + mode3 + mode4 ;
+
+end
+
+% Visualize String 
+
+figure
+
+for k=1:Nt
+
+    plot(x,X(:,k),'LineWidth',2)
+
+    xlabel('Position')
+
+    ylabel('Displacement')
+
+    ylim([-2 2])
+
+    title(sprintf('Time = %.2f',t(k)))
+
+    grid on
+
+    drawnow
+
+end
+
+
+
+
+
+SNAPSHOT MATRIX
+figure
+
+imagesc(X)
+
+colorbar
+
+xlabel('Time Snapshot')
+
+ylabel('Spatial Node')
+
+title('Snapshot Matrix')
+
+% SVD will observe the patterns in this image 
+
+
+C = X'*X ;
+
+figure
+
+imagesc(C)
+
+colorbar
+
+title('Correlation Matrix X^TX')
+
+% Eigenvalues/Singular Values
+
+[V,D] = eig(C); % Right singular values
+lambda = diag(D);
+[lambda , index] = sort(lambda , 'descend') ; 
+V = V(:,index) ; % To make eigenvector correspond with the eigenvalue
+sigma = sqrt(max(lambda,0)); % Super Interesting why this is needed
+disp(sigma)
+
+figure
+
+plot(sigma,'o-','LineWidth',2)
+
+xlabel('Mode Number')
+
+ylabel('Singular Value')
+
+grid on
+
+Sigma = diag(sigma);
+
+rank(X)
+
+figure
+semilogy(sigma,'o-','LineWidth',2)
+grid on
+xlabel('Mode Number')
+ylabel('Singular Value (log scale)')
+title('Singular Value Spectrum')
+
+% LEFT SINGULAR VALUE
+
+U = zeros(Nx,Nt); 
+
+for i = 1:length(sigma)
+
+    if sigma(i) > 1e-12      % avoid dividing by nearly zero
+        U(:,i) = X*V(:,i)/sigma(i);
+    end
+
+end
+
+X_reconstructed = U*Sigma*V';
+
+% Thinning the SVD on the basis of rank of X 
+
+r = 4 
+
+U = zeros(Nx,r);
+
+for i = 1:r
+
+    U(:,i) = X*V(:,i)/sigma(i);
+
+end
+
+Sigma = diag(sigma(1:r));
+
+V = V(:,1:r); % The remaining 246 columns are discarded.
+
+X_reconstructed = U*Sigma*V';
+
+error = norm(X - X_reconstructed,'fro') / norm(X,'fro')
+
+% Checking individual POD modes
+
+figure
+
+for i = 1:r
+
+    subplot(r,1,i)
+
+    plot(x,U(:,i),'LineWidth',2)
+
+    grid on
+
+    title(['POD Mode ',num2str(i)])
+
+    xlabel('Position')
+
+    ylabel('\phi')
+
+end
+
+energy = sigma.^2;
+
+energy = energy/sum(energy); 
+
+figure
+
+bar(100*energy)
+
+xlabel('Mode')
+
+ylabel('Energy (%)')
+
+title('Energy captured by each POD mode')
+
+k = 1;          % Number of retained modes
+
+Ur = U(:,1:k);
+
+Sr = Sigma(1:k,1:k);
+
+Vr = V(:,1:k);
+
+X_reduced = Ur*Sr*Vr';
+
+figure 
+
+for j = 1:Nt
+
+    plot(x,X(:,j),'b','LineWidth',2)
+
+    hold on
+
+    plot(x,X_reduced(:,j),'r--','LineWidth',2)
+
+    hold off
+
+    ylim([-2 2])
+
+    legend('Original','Reduced')
+
+    title(sprintf('%d retained modes',k))
+
+    xlabel('Position')
+
+    ylabel('Displacement')
+
+    grid on
+
+    drawnow
+
+end
+
+
+for k = 1:r
+
+    Ur = U(:,1:k);
+
+    Sr = Sigma(1:k,1:k);
+
+    Vr = V(:,1:k);
+
+    X_reduced = Ur*Sr*Vr';
+
+    error = norm(X-X_reduced,'fro')/norm(X,'fro');
+
+    fprintf('\nModes = %d\n',k);
+    fprintf('Relative Error = %e\n',error);
+
+    figure
+
+    for j=1:Nt
+
+        plot(x,X(:,j),'b','LineWidth',2)
+
+        hold on
+
+        plot(x,X_reduced(:,j),'r--','LineWidth',2)
+
+        hold off
+
+        ylim([-2 2])
+
+        xlabel('Position')
+
+        ylabel('Displacement')
+
+        title(sprintf('%d Modes',k))
+
+        legend('Original','Reduced')
+
+        grid on
+
+        drawnow
+
+    end
+
+end
